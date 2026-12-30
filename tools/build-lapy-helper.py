@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import urllib.request
@@ -20,10 +21,20 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".deps/lapy"
 LAPY_COMMIT = "57fcc19b7f57e46c823d6f2a6c6233ebf3288079"
+# The repository of Lapy's license holder. The fork first used here is gone;
+# this one still serves the same commit, which the hash above identifies.
+LAPY_URL = "https://github.com/ArkSama/PS5-Lapy-JB-Daemon.git"
 LAPY = CACHE / f"PS5-Lapy-JB-Daemon-{LAPY_COMMIT[:7]}"
-SDK = CACHE / "ps5-payload-sdk-v0.42"
-SDK_URL = "https://github.com/ps5-payload-dev/sdk/releases/download/v0.42/ps5-payload-sdk.zip"
-SDK_SHA256 = "8cfbc7cd5811e719eb4f0c47eea668d3dc7b40bc8ab11c4a5031d40c23ec02da"
+SDK_URL = "https://github.com/ps5-payload-dev/sdk/releases/download/v0.50/ps5-payload-sdk.zip"
+SDK_SHA256 = "2993a69e52fea04a32bf1753318fc60b3f918ab635bdf946870e7d1849557bb2"
+# The SDK's startup code exits before main() on a firmware it has no kernel
+# offsets for. crt1.o is rebuilt from this newer commit to cover 14.23-14.42;
+# see tooling/payload-sdk/README.md.
+SDK_GIT_URL = "https://github.com/ps5-payload-dev/sdk.git"
+SDK_COMMIT = "dfcd88c5b30c6afd60a8ee771e46fef23e6a6aa0"
+SDK_PATCH = ROOT / "tooling/payload-sdk/crt-iommu-on-demand.patch"
+NEWEST_FIRMWARE = 0x14420000
+SDK = CACHE / f"ps5-payload-sdk-v0.50-{SDK_COMMIT[:7]}"
 PS5LOG = CACHE / "ps5log-1ae1f918"
 PS5LOG_URL = (
     "https://raw.githubusercontent.com/mpereiraesaa/ps5-agc-gears/"
@@ -52,6 +63,16 @@ def download(url, path, expected):
     temporary.replace(path)
 
 
+def fetch_commit(url, commit, destination):
+    """Check out one pinned commit; git verifies the contents against its hash."""
+    subprocess.run(["git", "init", "-q"], cwd=destination, check=True)
+    subprocess.run(["git", "remote", "add", "origin", url], cwd=destination, check=True)
+    subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", commit],
+                   cwd=destination, check=True)
+    subprocess.run(["git", "-c", "advice.detachedHead=false", "checkout", "-q", "--detach",
+                    commit], cwd=destination, check=True)
+
+
 def fetch_lapy():
     if LAPY.exists():
         head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=LAPY, text=True).strip()
@@ -67,28 +88,39 @@ def fetch_lapy():
     CACHE.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix="lapy-git-", dir=CACHE))
     try:
-        subprocess.run(["git", "init", "-q"], cwd=staging, check=True)
-        subprocess.run(["git", "remote", "add", "origin",
-                        "https://github.com/blackbearreloaded/PS5-Lapy-JB-Daemon.git"],
-                       cwd=staging, check=True)
-        subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", LAPY_COMMIT],
-                       cwd=staging, check=True)
-        subprocess.run(["git", "-c", "advice.detachedHead=false", "checkout", "-q", "--detach",
-                        "FETCH_HEAD"], cwd=staging, check=True)
+        fetch_commit(LAPY_URL, LAPY_COMMIT, staging)
         staging.rename(LAPY)
     finally:
         if staging.exists():
             shutil.rmtree(staging)
 
 
+def build_crt(output):
+    """Build crt1.o from the pinned SDK commit, which knows newer firmware."""
+    clang = os.environ.get("PS5_CLANG", "clang")
+    linker = next((name for name in ("ld.lld-18", "ld.lld") if shutil.which(name)), None)
+    if not shutil.which(clang) or not linker:
+        raise RuntimeError("clang and ld.lld are required to build the SDK startup code")
+    source = Path(tempfile.mkdtemp(prefix="lapy-sdk-git-", dir=CACHE))
+    try:
+        fetch_commit(SDK_GIT_URL, SDK_COMMIT, source)
+        subprocess.run(["git", "apply", str(SDK_PATCH)], cwd=source, check=True)
+        subprocess.run(["make", "-C", "crt", "crt1.o", f"CC={clang}", f"LD={linker}"],
+                       cwd=source, check=True)
+        shutil.copyfile(source / "crt/crt1.o", output)
+    finally:
+        shutil.rmtree(source)
+
+
 def fetch_sdk():
-    stamp = SDK / ".archive-sha256"
+    stamp = SDK / ".source-version"
+    version = f"{SDK_SHA256} {SDK_COMMIT} {digest(SDK_PATCH)}"
     if (SDK / "bin/prospero-clang").is_file() and stamp.is_file() and \
-            stamp.read_text().strip() == SDK_SHA256:
+            stamp.read_text().strip() == version:
         return
     if SDK.exists():
-        raise RuntimeError(f"{SDK} is incomplete or does not match the pinned archive")
-    archive = CACHE / "ps5-payload-sdk-v0.42.zip"
+        raise RuntimeError(f"{SDK} is incomplete or does not match the pinned sources")
+    archive = CACHE / "ps5-payload-sdk-v0.50.zip"
     download(SDK_URL, archive, SDK_SHA256)
     staging = Path(tempfile.mkdtemp(prefix="lapy-sdk-", dir=CACHE))
     try:
@@ -110,7 +142,8 @@ def fetch_sdk():
                 mode = member.external_attr >> 16
                 if mode:
                     target.chmod(mode)
-        (staging / ".archive-sha256").write_text(SDK_SHA256 + "\n")
+        build_crt(staging / "target/lib/crt1.o")
+        (staging / ".source-version").write_text(version + "\n")
         staging.rename(SDK)
     finally:
         if staging.exists():
@@ -162,6 +195,9 @@ def main():
         raise RuntimeError("Lapy helper protocol differs from the pinned upstream protocol")
     if elf.read_bytes()[:6] != b"\x7fELF\x02\x01":
         raise RuntimeError("Lapy helper is not a little-endian ELF64")
+    # The startup code compares the console's firmware with 32-bit constants.
+    if struct.pack("<I", NEWEST_FIRMWARE) not in elf.read_bytes():
+        raise RuntimeError(f"Lapy helper does not know firmware {NEWEST_FIRMWARE:#x}")
 
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)

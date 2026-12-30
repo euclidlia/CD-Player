@@ -4,7 +4,6 @@ source "$(dirname "$0")/host-env.sh"
 cd "$root"
 bash tools/prepare-build.sh
 make --jobserver-style=pipe app > build/ps5-build.log 2>&1
-if [[ ! -f build/helper/lapy.elf || ! -f build/helper/lapy-manifest.json ]]; then
-    bash tools/helper-build.sh
-fi
+# Always rebuilt: a helper left over from an older SDK exits on newer firmware.
+bash tools/helper-build.sh
 python3 tools/package-cdplayer.py

@@ -150,11 +150,24 @@ bool verify_data(pid_t pid, int &open_error) noexcept
     return true;
 }
 
-bool wait_for_data(pid_t pid, unsigned polls, int &open_error, bool &proof_failed) noexcept
+// /data alone is not proof: a loader can mount it into a title that still runs
+// as an ordinary user, and /dev/cdN then refuses to open with EACCES. Every
+// elevation service sets uid 0 together with the device access CD Player needs.
+bool verify_elevation(pid_t pid, int &open_error) noexcept
+{
+    if (!verify_data(pid, open_error))
+        return false;
+    if (geteuid() == 0)
+        return true;
+    open_error = EPERM;
+    return false;
+}
+
+bool wait_for_elevation(pid_t pid, unsigned polls, int &open_error, bool &proof_failed) noexcept
 {
     for (unsigned poll = 0; poll < polls; ++poll)
     {
-        if (verify_data(pid, open_error))
+        if (verify_elevation(pid, open_error))
             return true;
         if (open_error == 0)
         {
@@ -195,7 +208,7 @@ ResidentResult try_resident(pid_t pid) noexcept
 
     int open_error = 0;
     bool proof_failed = false;
-    if (wait_for_data(pid, resident_polls, open_error, proof_failed))
+    if (wait_for_elevation(pid, resident_polls, open_error, proof_failed))
     {
         report_result(result.get(), true, 0);
         return {Status::ok, false};
@@ -213,7 +226,7 @@ ResidentResult try_resident(pid_t pid) noexcept
         // second helper for that launch; give the claimed request more time.
         if (errno != ENOENT)
             return {Status::transport_error, false};
-        if (wait_for_data(pid, cancellation_grace_polls, open_error, proof_failed))
+        if (wait_for_elevation(pid, cancellation_grace_polls, open_error, proof_failed))
         {
             report_result(result.get(), true, 0);
             return {Status::ok, false};
@@ -224,7 +237,7 @@ ResidentResult try_resident(pid_t pid) noexcept
 
     // The marker was cancelled before fallback. Wait once more in case a
     // resident read it immediately before cancellation, then choose one path.
-    if (wait_for_data(pid, cancellation_grace_polls, open_error, proof_failed))
+    if (wait_for_elevation(pid, cancellation_grace_polls, open_error, proof_failed))
     {
         report_result(result.get(), true, 0);
         return {Status::ok, false};
@@ -335,7 +348,7 @@ elevation::Status elevation::request(Capability capability, const char *helper_p
         return Status::invalid_request;
 
     int open_error = 0;
-    if (verify_data(pid, open_error))
+    if (verify_elevation(pid, open_error))
     {
         selected_path = "existing";
         return Status::ok;
@@ -355,7 +368,7 @@ elevation::Status elevation::request(Capability capability, const char *helper_p
         return helper;
 
     bool proof_failed = false;
-    return wait_for_data(pid, cancellation_grace_polls, open_error, proof_failed) ? Status::ok
+    return wait_for_elevation(pid, cancellation_grace_polls, open_error, proof_failed) ? Status::ok
            : proof_failed ? Status::apply_failed
                           : Status::timeout;
 }
@@ -363,4 +376,10 @@ elevation::Status elevation::request(Capability capability, const char *helper_p
 const char *elevation::path() noexcept
 {
     return selected_path;
+}
+
+bool elevation::data_available() noexcept
+{
+    int open_error = 0;
+    return verify_data(getpid(), open_error);
 }

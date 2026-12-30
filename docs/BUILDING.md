@@ -22,8 +22,10 @@ identity, helper target, archive contents, file permissions and SHA-256 values.
 
 Native build dependencies are downloaded into ignored `.deps/` with pinned
 versions and hashes. They include PS5 Payload SDK v0.42, the ps5-opengl SDK,
-zlib, and PacBrew v0.40.2 libraries. The helper is rebuilt from its pinned
-upstream commit. `runtime/libc.prx` is the project-generated compatibility shim;
+zlib, and PacBrew v0.40.2 libraries. The helper is rebuilt on every run from its
+pinned upstream commit, against payload SDK v0.50 with newer startup code: a
+helper exits at once on a firmware its SDK does not list, so this is what limits
+the supported firmware (currently 14.42). See `tooling/payload-sdk/README.md`. `runtime/libc.prx` is the project-generated compatibility shim;
 its source and byte-identical rebuild check are in `tooling/native/` and
 `tools/rebuild-libc.sh`.
 

@@ -186,7 +186,7 @@ the host tests and the distinction between a compiled build and a console test.
 - [Doto](https://github.com/oliverlalan/Doto) ? Oliver Lalan and the Doto Project Authors; [Inter](https://github.com/rsms/inter) ? Rasmus Andersson and the Inter Project Authors; typography and fallback glyphs.
 - Alfredo Sandoval ? the documented Apple SuperDrive initialization protocol.
 - [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk) ? John T?rnblom and contributors; public homebrew toolchain.
-- [PS5-Lapy-JB-Daemon](https://github.com/blackbearreloaded/PS5-Lapy-JB-Daemon) ? Arksama (Team PHU) and upstream contributors; the pinned exact-title access helper.
+- [PS5-Lapy-JB-Daemon](https://github.com/ArkSama/PS5-Lapy-JB-Daemon) ? Arksama (Team PHU) and upstream contributors; the pinned exact-title access helper.
 - [QuickJS](https://bellard.org/quickjs/) ? Fabrice Bellard and Charlie Gordon; local execution of drawing programs.
 - MusicBrainz, Cover Art Archive, Wikidata and Wikipedia contributors ? album information and artwork services. Wikipedia text remains under CC BY-SA, with its source URL stored in cached metadata.
 - [LRCLIB](https://lrclib.net/) and its contributors supply lyrics and timing data. Lyrics remain the property of their respective rights holders; no song lyrics are bundled with the app.

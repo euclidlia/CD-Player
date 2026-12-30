@@ -40,14 +40,15 @@ int main()
 {
     const auto elevation_status = elevation::request(elevation::Capability::filesystem);
     const std::string root = app_root();
-    const std::string data = elevation_status == elevation::Status::ok ? "/data/cdplayer-PPSA98427"
-                                                                       : "/download0/cdplayer";
+    const bool data_ok =
+        elevation_status == elevation::Status::ok || elevation::data_available();
+    const std::string data = data_ok ? "/data/cdplayer-PPSA98427" : "/download0/cdplayer";
     mkdir(data.c_str(), 0700);
     FILE *log = std::freopen((data + "/session.log").c_str(), "w", stdout);
     if (log)
         std::setvbuf(log, nullptr, _IOLBF, 8192);
-    hui::sys::log("[CD] title PPSA98427; filesystem status %u; assets %s",
-                  unsigned(elevation_status), root.c_str());
+    hui::sys::log("[CD] title PPSA98427; elevation status %u via %s; uid %d; assets %s",
+                  unsigned(elevation_status), elevation::path(), int(geteuid()), root.c_str());
     hui::ps5::Display display;
     if (!display.open(3840, 2160, 120))
     {

@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- Fix "Permission denied" when opening a USB drive on firmware 14.00 and later. The bundled access helper was built with an SDK that stops at 13.60 and exited at start, leaving CD Player without access to the drive. It now covers firmware up to 14.42. Not yet confirmed on a console.
+- Ask for access even when another tool has already made `/data` visible, and name the drive and the cause when it cannot be opened.
+
 ## 1.1.2
 
 Fixes the oversized storage reservation that made CD Player occupy about 18 GB

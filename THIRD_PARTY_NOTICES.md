@@ -25,6 +25,9 @@ CD Player is a native PS5 application, independently identified as PPSA98427.
   (MIT). No Apple Boot Camp driver binaries are included.
 - The exact-title Lapy helper is based on upstream commit
   57fcc19b7f57e46c823d6f2a6c6233ebf3288079 (MIT); see lapy-manifest.json.
+  It is linked with ps5-payload-dev SDK v0.50 and startup code built from SDK
+  commit dfcd88c5b30c6afd60a8ee771e46fef23e6a6aa0, with a patch from PS5SX2
+  (Copyright (C) 2026 swordpdf, GPL-3.0-or-later); see tooling/payload-sdk/.
 - nlohmann/json (MIT), stb (MIT/public-domain dual license) and zlib are
   accompanied by their licenses in the licenses directory.
 - The native HTTPS compatibility adapter comes from PS5 Native App Boilerplate

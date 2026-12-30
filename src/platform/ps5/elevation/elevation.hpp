@@ -36,4 +36,7 @@ enum class Status : std::uint32_t
 [[nodiscard]] Status request(Capability capability,
                              const char *helper_path = "/app0/lapy.elf") noexcept;
 [[nodiscard]] const char *path() noexcept;
+// Whether /data can be used although request() failed: some loaders mount it
+// into the sandbox. Drive access still needs a successful request().
+[[nodiscard]] bool data_available() noexcept;
 } // namespace elevation

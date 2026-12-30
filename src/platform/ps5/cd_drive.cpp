@@ -132,7 +132,11 @@ std::unique_ptr<Drive> open_drive(const std::string &name, std::string &error)
     const int fd = ::open(name.c_str(), O_RDONLY | O_NONBLOCK);
     if (fd < 0)
     {
-        error = std::strerror(errno);
+        const int open_error = errno;
+        error = name + ": " + std::strerror(open_error);
+        // Device nodes are closed to a title the elevation helper did not reach.
+        if ((open_error == EACCES || open_error == EPERM) && geteuid() != 0)
+            error += " (elevation failed)";
         return nullptr;
     }
     union ccb ccb
